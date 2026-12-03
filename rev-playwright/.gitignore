@@ -1,0 +1,9 @@
+node_modules/
+
+# Secrets and anything captured from a signed-in session (may contain PHI)
+.env
+.auth/
+artifacts/
+*.session.json
+*credentials*.json
+*credentials*.csv
