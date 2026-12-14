@@ -53,6 +53,12 @@ export class AthenaService {
     if (this.live) throw new Error('Editing the chart is available in sample-data mode only');
     return this.mock.removeChartItem(kind, id);
   }
+  /** GET /chart/{patientid}/labs/default?departmentid=. Response shape is assumed: shown as key/value pairs. */
+  async getDefaultLab(patientid: string, departmentid: string): Promise<Record<string, string>> {
+    if (!this.live) return this.mock.getDefaultLab(patientid);
+    const params = new HttpParams().set('departmentid', departmentid);
+    return firstValueFrom(this.http.get<Record<string, string>>(`${this.base}/chart/${patientid}/labs/default`, { params }));
+  }
   async openSlots(departmentid: string, startdate?: string, enddate?: string): Promise<Slot[]> {
     if (!this.live) return this.mock.openSlots();
     let params = new HttpParams().set('departmentid', JSON.stringify([departmentid])).set('limit', '50');

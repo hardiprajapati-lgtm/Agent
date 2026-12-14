@@ -48,6 +48,7 @@ export class MockAthena {
     if (i >= 0) list.splice(i, 1);
     await this.d(0);
   }
+  getDefaultLab(_patientid: string) { return this.d({ clinicalproviderid: '4521', name: 'Sample Reference Laboratory', departmentid: '1' }); }
   openSlots() { return this.d(this.slots); }
   async book(appointmentid: string, patientid: string): Promise<Appointment> {
     const i = this.slots.findIndex((s) => s.appointmentid === appointmentid);
