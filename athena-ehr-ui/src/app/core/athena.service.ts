@@ -4,10 +4,12 @@ import { firstValueFrom, map } from 'rxjs';
 import { athenaConfig } from './athena.config';
 import { Appointment, ChartData, ChartItem, ChartKind, NewPatient, Patient, Slot } from './athena.models';
 import { MockAthena } from './athena.mock';
+import { SettingsService } from './settings.service';
 
 @Injectable({ providedIn: 'root' })
 export class AthenaService {
   private http = inject(HttpClient);
+  private settings = inject(SettingsService);
   private mock = new MockAthena();
   private live = athenaConfig.mode === 'live';
   private base = `${athenaConfig.proxyBase}/v1/${athenaConfig.practiceid}`;
@@ -29,9 +31,22 @@ export class AthenaService {
     // Athena returns an array with one record.
     return firstValueFrom(this.http.get<Patient[]>(`${this.base}/patients/${id}`).pipe(map((r) => r[0])));
   }
+  /** Sample mode: adds to in-memory data. Live mode: POST {baseUrl}/v1/{practiceid}/patients with the pasted bearer token. */
   async createPatient(p: NewPatient): Promise<string> {
-    if (!this.live) return this.mock.createPatient(p);
-    return firstValueFrom(this.http.post<{ patientid: string }[]>(`${this.base}/patients`, this.form({ ...p }), { headers: this.headers }).pipe(map((r) => r[0].patientid)));
+    if (!this.settings.liveReady()) return this.mock.createPatient(p);
+    const body: Record<string, unknown> = { ...p };
+    for (const k of ['homephone', 'mobilephone']) if (body[k]) body[k] = String(body[k]).replace(/\D/g, '');
+    const url = `${this.settings.baseUrl()}/v1/${this.settings.practiceid()}/patients`;
+    try {
+      const r = await firstValueFrom(this.http.post<{ patientid: string }[] | { patientid: string }>(url, this.form(body), {
+        headers: { ...this.headers, Authorization: `Bearer ${this.settings.token().trim()}` },
+      }));
+      return String((Array.isArray(r) ? r[0] : r).patientid);
+    } catch (e: any) {
+      if (e?.status === 0) throw new Error('Request blocked: the sandbox did not answer this browser (CORS or network).');
+      if (e?.status === 401) throw new Error('401: the token is missing, wrong or expired. Get a new one in Postman (step 01).');
+      throw new Error(e?.error?.detailedmessage ?? e?.error?.error ?? e?.message ?? 'Create failed');
+    }
   }
   async updatePatient(id: string, p: Partial<NewPatient>): Promise<void> {
     if (!this.live) return this.mock.updatePatient(id, p);

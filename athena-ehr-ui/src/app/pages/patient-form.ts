@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NewPatient } from '../core/athena.models';
 import { AthenaService } from '../core/athena.service';
+import { SettingsService } from '../core/settings.service';
 import { firstError, patientValidators as v } from '../core/patient.validators';
 
 const FIELDS = [
@@ -33,6 +34,7 @@ const FIELDS = [
 export class PatientForm {
   private api = inject(AthenaService);
   private router = inject(Router);
+  private settings = inject(SettingsService);
   fields = FIELDS;
   /** Set by the Update patient tab; otherwise the id comes from the route. */
   patientId = input<string | null>(null);
@@ -63,8 +65,14 @@ export class PatientForm {
     const body = this.form.getRawValue() as NewPatient;
     try {
       if (this.id) { await this.api.updatePatient(this.id, body); this.ok.set(true); this.message.set('Saved.'); }
-      else { const pid = await this.api.createPatient(body); this.router.navigate(['/patients', pid]); }
-    } catch (e: any) { this.ok.set(false); this.message.set(e?.error?.detailedmessage ?? e?.message ?? 'Save failed'); }
+      else {
+        const live = this.settings.liveReady();
+        const pid = await this.api.createPatient(body);
+        // A patient created in the real sandbox isn't in the sample data, so don't open its sample chart.
+        if (live) { this.ok.set(true); this.message.set(`Created in the sandbox. patientid ${pid}`); }
+        else this.router.navigate(['/patients', pid]);
+      }
+    } catch (e: any) { this.ok.set(false); this.message.set(e?.message ?? 'Save failed'); }
     finally { this.saving.set(false); }
   }
 }
