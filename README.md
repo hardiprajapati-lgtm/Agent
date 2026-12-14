@@ -95,7 +95,7 @@ Errors: `400` bad input, `401` bad key, `413` too large, `500` `diagnosis_failed
 
 `AGENT_API_KEY`, `ANTHROPIC_API_KEY`, `ZOHO_DESK_ORG_ID`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`. Optional: `ZOHO_DESK_BASE`, `ZOHO_ACCOUNTS_BASE` (non-US regions), `ALLOWED_ORIGIN` (the Angular app's origin, for CORS), `AGENT_MODEL`, `PORT`.
 
-Run locally with `npm start`. On Railway, set the variables above and use `npm start` as the start command (Node 22.6+ is needed for `--experimental-strip-types`).
+Run locally with `npm start`. On Railway, set the variables above and use `npm start` as the start command.
 
 ## Angular UI (new frontend architecture)
 
