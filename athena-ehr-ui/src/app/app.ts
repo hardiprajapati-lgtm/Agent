@@ -11,6 +11,7 @@ import { AthenaService } from './core/athena.service';
       <nav>
         <a routerLink="/patients" routerLinkActive="on">Patients</a>
         <a routerLink="/patients/new" routerLinkActive="on">New patient</a>
+        <a routerLink="/update" routerLinkActive="on">Update patient</a>
         <a routerLink="/schedule" routerLinkActive="on">Schedule</a>
       </nav>
       <span class="badge">{{ mode === 'mock' ? 'Sample data' : 'Sandbox (live)' }}</span>

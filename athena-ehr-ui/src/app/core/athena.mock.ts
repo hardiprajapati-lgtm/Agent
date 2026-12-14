@@ -1,4 +1,4 @@
-import { Appointment, ChartData, NewPatient, Patient, Slot } from './athena.models';
+import { Appointment, ChartData, ChartItem, ChartKind, NewPatient, Patient, Slot } from './athena.models';
 
 /** Synthetic data only. */
 export class MockAthena {
@@ -24,13 +24,29 @@ export class MockAthena {
   }
   async createPatient(p: NewPatient) { const patientid = String(this.next++); this.patients.push({ ...p, patientid }); return this.d(patientid); }
   async updatePatient(id: string, p: Partial<NewPatient>) { Object.assign(this.patients.find((x) => x.patientid === id)!, p); await this.d(0); }
-  getChart(_id: string): Promise<ChartData> {
-    return this.d({
+  private chart: ChartData = {
       problems: [{ problemid: 'p1', name: 'Essential hypertension', status: 'ACTIVE', onsetdate: '03/2019' }, { problemid: 'p2', name: 'Type 2 diabetes mellitus', status: 'ACTIVE', onsetdate: '08/2021' }],
-      allergies: [{ allergenid: 'a1', allergenname: 'Penicillin', reactions: ['Hives'], severity: 'Moderate' }],
+      allergies: [{ allergenid: 'a1', allergenname: 'Penicillin', reactions: 'Hives', severity: 'Moderate' }],
       medications: [{ medicationid: 'm1', name: 'Metformin 500 mg tablet', sig: '1 tab by mouth twice daily', status: 'ACTIVE' }, { medicationid: 'm2', name: 'Lisinopril 10 mg tablet', sig: '1 tab by mouth daily', status: 'ACTIVE' }],
       vitals: [{ vitalid: 'v1', name: 'Blood pressure', value: '128/82', unit: 'mmHg', readingtaken: '12/01/2026' }, { vitalid: 'v2', name: 'Pulse', value: '72', unit: 'bpm', readingtaken: '12/01/2026' }, { vitalid: 'v3', name: 'Weight', value: '176', unit: 'lb', readingtaken: '12/01/2026' }],
-    });
+  };
+  getChart(_id: string): Promise<ChartData> { return this.d(this.chart); }
+  private static idKey: Record<ChartKind, string> = { problems: 'problemid', allergies: 'allergenid', medications: 'medicationid' };
+  /** Adds the item, or replaces the one with the same id. Sample data is shared by all patients. */
+  async saveChartItem(kind: ChartKind, item: ChartItem) {
+    const key = MockAthena.idKey[kind];
+    const list = this.chart[kind] as unknown as ChartItem[];
+    const i = item[key] ? list.findIndex((x) => x[key] === item[key]) : -1;
+    if (i >= 0) list[i] = { ...item };
+    else list.push({ ...item, [key]: `${kind[0]}${this.next++}` });
+    await this.d(0);
+  }
+  async removeChartItem(kind: ChartKind, id: string) {
+    const key = MockAthena.idKey[kind];
+    const list = this.chart[kind] as unknown as ChartItem[];
+    const i = list.findIndex((x) => x[key] === id);
+    if (i >= 0) list.splice(i, 1);
+    await this.d(0);
   }
   openSlots() { return this.d(this.slots); }
   async book(appointmentid: string, patientid: string): Promise<Appointment> {

@@ -1,11 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { ChartData, Patient } from '../core/athena.models';
+import { ChartData, ChartItem, ChartKind, Patient } from '../core/athena.models';
 import { AthenaService } from '../core/athena.service';
+import { ChartSection, Field } from './chart-section';
 
 @Component({
   selector: 'app-patient-chart',
-  imports: [RouterLink],
+  imports: [RouterLink, ChartSection],
   template: `
     @if (error()) { <p class="msg-bad">{{ error() }}</p> }
     @if (patient(); as p) {
@@ -20,15 +21,9 @@ import { AthenaService } from '../core/athena.service';
     }
     @if (chart(); as c) {
       <div class="grid">
-        <div class="card"><h3>Problems</h3>
-          @for (x of c.problems; track x.problemid) { <div>{{ x.name }} <span class="tag">{{ x.status }}</span> <span class="muted">{{ x.onsetdate }}</span></div> } @empty { <span class="muted">None</span> }
-        </div>
-        <div class="card"><h3>Allergies</h3>
-          @for (x of c.allergies; track x.allergenid) { <div>{{ x.allergenname }} <span class="muted">{{ x.reactions.join(', ') }} {{ x.severity }}</span></div> } @empty { <span class="muted">None</span> }
-        </div>
-        <div class="card"><h3>Medications</h3>
-          @for (x of c.medications; track x.medicationid) { <div>{{ x.name }}<br /><span class="muted">{{ x.sig }}</span></div> } @empty { <span class="muted">None</span> }
-        </div>
+        <app-chart-section title="Problems" idKey="problemid" [items]="asItems(c.problems)" [fields]="problemFields" (save)="save('problems', $event)" (remove)="remove('problems', $event)" />
+        <app-chart-section title="Allergies" idKey="allergenid" [items]="asItems(c.allergies)" [fields]="allergyFields" (save)="save('allergies', $event)" (remove)="remove('allergies', $event)" />
+        <app-chart-section title="Medications" idKey="medicationid" [items]="asItems(c.medications)" [fields]="medFields" (save)="save('medications', $event)" (remove)="remove('medications', $event)" />
         <div class="card"><h3>Vitals</h3>
           @for (x of c.vitals; track x.vitalid) { <div>{{ x.name }}: <strong>{{ x.value }}</strong> {{ x.unit }} <span class="muted">{{ x.readingtaken }}</span></div> } @empty { <span class="muted">None</span> }
         </div>
@@ -41,9 +36,33 @@ export class PatientChart {
   patient = signal<Patient | null>(null);
   chart = signal<ChartData | null>(null);
   error = signal('');
+  private id = inject(ActivatedRoute).snapshot.paramMap.get('id')!;
+  asItems = (x: unknown) => x as ChartItem[];
+  problemFields: Field[] = [
+    { key: 'name', label: 'Problem', required: true, max: 120 },
+    { key: 'status', label: 'Status', options: ['ACTIVE', 'RESOLVED'] },
+    { key: 'onsetdate', label: 'Onset (MM/YYYY)', pattern: /^(0[1-9]|1[0-2])\/(\d{2}\/)?\d{4}$/, patternMsg: 'Use MM/YYYY or MM/DD/YYYY' },
+  ];
+  allergyFields: Field[] = [
+    { key: 'allergenname', label: 'Allergen', required: true, max: 120 },
+    { key: 'reactions', label: 'Reactions (comma-separated)', max: 200 },
+    { key: 'severity', label: 'Severity', options: ['Mild', 'Moderate', 'Severe'] },
+  ];
+  medFields: Field[] = [
+    { key: 'name', label: 'Medication', required: true, max: 120 },
+    { key: 'sig', label: 'Directions', max: 200 },
+    { key: 'status', label: 'Status', options: ['ACTIVE', 'STOPPED'] },
+  ];
+
+  async save(kind: ChartKind, item: ChartItem) { await this.change(() => this.api.saveChartItem(kind, this.id, item)); }
+  async remove(kind: ChartKind, id: string) { await this.change(() => this.api.removeChartItem(kind, this.id, id)); }
+  private async change(op: () => Promise<void>) {
+    try { await op(); this.error.set(''); this.chart.set(await this.api.getChart(this.id, this.patient()?.departmentid ?? '')); }
+    catch (e: any) { this.error.set(e?.message ?? 'Update failed'); }
+  }
 
   constructor() {
-    const id = inject(ActivatedRoute).snapshot.paramMap.get('id')!;
+    const id = this.id;
     this.api.getPatient(id).then(async (p) => {
       this.patient.set(p);
       this.chart.set(await this.api.getChart(id, p.departmentid ?? ''));

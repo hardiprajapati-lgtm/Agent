@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Patient } from '../core/athena.models';
@@ -28,7 +28,7 @@ import { dobValidator, firstError } from '../core/patient.validators';
             <tr>
               <td>{{ p.patientid }}</td><td>{{ p.lastname }}, {{ p.firstname }}</td><td>{{ p.dob }}</td>
               <td>{{ p.sex }}</td><td>{{ p.city }} {{ p.state }}</td>
-              <td><a class="btn" [routerLink]="['/patients', p.patientid]">Open chart</a></td>
+              <td>@if (pick()) { <button type="button" (click)="picked.emit(p.patientid)">Select</button> } @else { <a class="btn" [routerLink]="['/patients', p.patientid]">Open chart</a> }</td>
             </tr>
           } @empty { <tr><td colspan="6" class="muted">No matches</td></tr> }
         </table>
@@ -37,6 +37,9 @@ import { dobValidator, firstError } from '../core/patient.validators';
   `,
 })
 export class PatientSearch {
+  /** When true, each row shows Select (emits the patient id) instead of linking to the chart. */
+  pick = input(false);
+  picked = output<string>();
   private api = inject(AthenaService);
   form = inject(FormBuilder).nonNullable.group({ firstname: [''], lastname: [''], dob: ['', dobValidator] });
   results = signal<Patient[] | null>(null);

@@ -18,10 +18,13 @@ export interface Patient {
 export type NewPatient = Omit<Patient, 'patientid'>;
 
 export interface Problem { problemid: string; name: string; status: string; onsetdate?: string }
-export interface Allergy { allergenid: string; allergenname: string; reactions: string[]; severity?: string }
+export interface Allergy { allergenid: string; allergenname: string; reactions: string /* comma-separated */; severity?: string }
 export interface Medication { medicationid: string; name: string; sig?: string; status: string }
 export interface Vital { vitalid: string; name: string; value: string; unit: string; readingtaken: string }
 export interface ChartData { problems: Problem[]; allergies: Allergy[]; medications: Medication[]; vitals: Vital[] }
 
 export interface Slot { appointmentid: string; date: string; starttime: string; duration: number; providerid: string; departmentid: string; appointmenttypeid: string }
 export interface Appointment extends Slot { patientid: string; status: string }
+
+export type ChartKind = 'problems' | 'allergies' | 'medications';
+export type ChartItem = Record<string, string>;

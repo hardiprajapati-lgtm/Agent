@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, map } from 'rxjs';
 import { athenaConfig } from './athena.config';
-import { Appointment, ChartData, NewPatient, Patient, Slot } from './athena.models';
+import { Appointment, ChartData, ChartItem, ChartKind, NewPatient, Patient, Slot } from './athena.models';
 import { MockAthena } from './athena.mock';
 
 @Injectable({ providedIn: 'root' })
@@ -44,6 +44,14 @@ export class AthenaService {
     const [pr, al, me, vi] = await Promise.all([get<any>('problems'), get<any>('allergies'), get<any>('medications'), get<any>('vitals')]);
     // Medications come nested (array of arrays) in athena; vitals as readings. Flattening here is an assumption to verify.
     return { problems: pr.problems ?? [], allergies: al.allergies ?? [], medications: (me.medications ?? []).flat(), vitals: vi.vitals ?? [] };
+  }
+  async saveChartItem(kind: ChartKind, _patientid: string, item: ChartItem): Promise<void> {
+    if (this.live) throw new Error('Editing the chart is available in sample-data mode only');
+    return this.mock.saveChartItem(kind, item);
+  }
+  async removeChartItem(kind: ChartKind, _patientid: string, id: string): Promise<void> {
+    if (this.live) throw new Error('Editing the chart is available in sample-data mode only');
+    return this.mock.removeChartItem(kind, id);
   }
   async openSlots(departmentid: string, startdate?: string, enddate?: string): Promise<Slot[]> {
     if (!this.live) return this.mock.openSlots();

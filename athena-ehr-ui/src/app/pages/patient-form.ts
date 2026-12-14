@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, effect, inject, input, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NewPatient } from '../core/athena.models';
@@ -34,7 +34,10 @@ export class PatientForm {
   private api = inject(AthenaService);
   private router = inject(Router);
   fields = FIELDS;
-  id = inject(ActivatedRoute).snapshot.paramMap.get('id');
+  /** Set by the Update patient tab; otherwise the id comes from the route. */
+  patientId = input<string | null>(null);
+  private routeId = inject(ActivatedRoute).snapshot.paramMap.get('id');
+  get id() { return this.patientId() ?? this.routeId; }
   form = inject(FormBuilder).nonNullable.group({
     firstname: ['', v.firstname], lastname: ['', v.lastname], dob: ['', v.dob], sex: ['', v.sex],
     departmentid: ['', v.departmentid], mobilephone: ['', v.mobilephone], homephone: ['', v.homephone],
@@ -46,7 +49,11 @@ export class PatientForm {
   err = (n: keyof typeof this.form.controls) => firstError(this.form.controls[n]);
 
   constructor() {
-    if (this.id) this.api.getPatient(this.id).then((p) => this.form.patchValue(p as any)).catch((e) => this.message.set(e.message));
+    effect(() => {
+      const id = this.patientId() ?? this.routeId;
+      this.message.set('');
+      if (id) this.api.getPatient(id).then((p) => { this.form.reset(); this.form.patchValue(p as any); }).catch((e) => this.message.set(e.message));
+    });
   }
 
   async save() {
