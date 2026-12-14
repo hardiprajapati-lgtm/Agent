@@ -5,7 +5,11 @@ import { redact } from '../src/ascend-agent/redact';
 import { createApp } from '../src/ascend-agent/server';
 import type { TicketSource } from '../src/ascend-agent/zoho';
 
-const tickets = (t: Awaited<ReturnType<TicketSource['getByNumber']>>): TicketSource => ({ getByNumber: async () => t });
+const tickets = (t: Awaited<ReturnType<TicketSource['getByNumber']>>): TicketSource => ({
+  getByNumber: async () => t,
+  search: async () => [],
+  lastReply: async () => '',
+});
 
 describe('redact', () => {
   it('removes emails, phones, dates, SSNs and labelled names', () => {
@@ -79,5 +83,56 @@ describe('server', () => {
     expect(r.status).toBe(200);
     expect(r.json.ticketNumber).toBe('123');
     expect(r.json.bucket).toBe('backup_delay');
+  });
+});
+
+describe('similar tickets', () => {
+  const pool = [
+    { id: 'a', ticketNumber: '100', subject: 'Extension missing on new workstation', description: 'appointments not syncing workstation', status: 'Closed' },
+    { id: 'b', ticketNumber: '101', subject: 'Analytics production lag', description: 'day sheet mismatch', status: 'Resolved' },
+    { id: 'c', ticketNumber: '102', subject: 'Workstation extension logged out', description: 'appointments late', status: 'Open' },
+    { id: 'd', ticketNumber: '103', subject: 'Appointments not syncing from workstation', description: 'extension disconnected', status: 'Closed' },
+    { id: 'self', ticketNumber: '999', subject: 'Appointments not syncing workstation extension', description: '', status: 'Closed' },
+  ];
+  const source: TicketSource = {
+    getByNumber: async () => null,
+    search: async () => pool,
+    lastReply: async (id) => `Fixed ${id} for patient Jane Doe, call 555-123-4567`,
+  };
+
+  it('keeps only closed/resolved tickets, drops the ticket itself, ranks by overlap', async () => {
+    const { findSimilar } = await import('../src/ascend-agent/similar');
+    const out = await findSimilar(source, { ticketNumber: '999', description: 'appointments not syncing from workstation, extension disconnected' });
+    expect(out.map((t) => t.number)).toEqual(['103', '100']);
+    expect(out[0]!.match).toBeGreaterThan(out[1]!.match);
+  });
+
+  it('redacts patient data in the outcome and respects the limit', async () => {
+    const { findSimilar } = await import('../src/ascend-agent/similar');
+    const out = await findSimilar(source, { ticketNumber: '999', description: 'appointments workstation extension' }, 1);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.outcome).not.toMatch(/Jane|Doe|555/);
+  });
+
+  it('returns nothing when the description has no usable words', async () => {
+    const { findSimilar } = await import('../src/ascend-agent/similar');
+    expect(await findSimilar(source, { ticketNumber: '999', description: 'a b' })).toEqual([]);
+  });
+
+  it('serves POST /api/similar', async () => {
+    const agent = createAgent({ tickets: source, llm: async () => ({}) });
+    const server = createApp({ agent, apiKey: 'k' }).listen(0);
+    const { port } = server.address() as AddressInfo;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/similar`, {
+        method: 'POST', headers: { 'x-api-key': 'k' },
+        body: JSON.stringify({ ticketNumber: '999', description: 'appointments workstation extension' }),
+      });
+      const json = (await res.json()) as { similar: unknown[] };
+      expect(res.status).toBe(200);
+      expect(json.similar.length).toBeGreaterThan(0);
+    } finally {
+      server.close();
+    }
   });
 });

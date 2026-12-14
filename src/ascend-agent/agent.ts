@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { BUCKET_IDS, BUCKETS, CONTACTS, REFERENCE, TROUBLESHOOTING_FLOW, type Bucket } from './knowledge';
 import { redact } from './redact';
+import { findSimilar } from './similar';
 import type { TicketSource } from './zoho';
 
 export interface DiagnoseInput {
@@ -105,6 +106,7 @@ function parse(raw: unknown, ticketNumber: string, ticketFound: boolean): Diagno
 
 export function createAgent(deps: { tickets: TicketSource; llm: Llm }) {
   return {
+    similar: (input: DiagnoseInput) => findSimilar(deps.tickets, input),
     async diagnose({ ticketNumber, description }: DiagnoseInput): Promise<Diagnosis> {
       const ticket = await deps.tickets.getByNumber(ticketNumber);
       const user = [

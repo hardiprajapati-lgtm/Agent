@@ -46,7 +46,8 @@ export function createApp(opts: { agent: Agent; apiKey: string; allowedOrigin?: 
 
     if (req.method === 'OPTIONS') return send(204, {});
     if (req.method === 'GET' && req.url === '/health') return send(200, { ok: true });
-    if (req.method !== 'POST' || req.url !== '/api/diagnose') return send(404, { error: 'not_found' });
+    const route = req.url === '/api/diagnose' ? 'diagnose' : req.url === '/api/similar' ? 'similar' : null;
+    if (req.method !== 'POST' || !route) return send(404, { error: 'not_found' });
     if (!safeEqual(String(req.headers['x-api-key'] ?? ''), opts.apiKey)) return send(401, { error: 'unauthorized' });
 
     try {
@@ -55,11 +56,12 @@ export function createApp(opts: { agent: Agent; apiKey: string; allowedOrigin?: 
       const description = typeof body.description === 'string' ? body.description.trim() : '';
       if (!TICKET_RE.test(ticketNumber)) return send(400, { error: 'invalid_ticket_number' });
       if (!description || description.length > 5000) return send(400, { error: 'invalid_description' });
+      if (route === 'similar') return send(200, { similar: await opts.agent.similar({ ticketNumber, description }) });
       return send(200, await opts.agent.diagnose({ ticketNumber, description }));
     } catch (e) {
       if (e instanceof SyntaxError) return send(400, { error: 'invalid_json' });
       if (e instanceof Error && e.message === 'too_large') return send(413, { error: 'too_large' });
-      console.error('diagnose failed:', e instanceof Error ? e.message : e);
+      console.error('request failed:', e instanceof Error ? e.message : e);
       return send(500, { error: 'diagnosis_failed' });
     }
   });

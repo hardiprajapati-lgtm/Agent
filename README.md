@@ -89,6 +89,8 @@ Returns:
 }
 ```
 
+`POST /api/similar` takes the same body and returns `{ "similar": [{ "number", "subject", "status", "match", "outcome" }] }`: up to 5 resolved or closed Zoho Desk tickets, ranked by keyword overlap with the new issue (`match` is 0-100 overlap, not a probability). `outcome` is the ticket's latest comment, redacted and cut to 300 characters. The count and status filter are constants in `similar.ts`.
+
 Errors: `400` bad input, `401` bad key, `413` too large, `500` `diagnosis_failed` (no internals leaked).
 
 ## Environment variables
@@ -106,5 +108,6 @@ No UI is built in this repo, as the frontend-migration rule requires it to live 
 - **Redaction is pattern-based.** It cannot catch every free-text name. Confirm that Adit's Anthropic agreement allows the residual risk, especially since the doc (§16 finding 1) already flags PHI in screenshots.
 - **Only as good as the doc.** The doc has open gaps (§16: PA real-time contradiction, undocumented Adit → EHR behavior after the new extension release). The agent sets `docGap: true` when a ticket touches one.
 - **Ticket attachments and screenshots are not read.**
+- **Similar tickets are unverified against live Zoho.** `similar.ts` is tested with fakes. The `searchStr` search parameter and the `/comments` endpoint in `zoho.ts` come from my reading of the Zoho Desk API and have not been run. Check them with one real call. Ranking is keyword overlap only, so wording that differs (e.g. "login code" vs "MFA") will not match.
 - **Zoho region.** Defaults to the US data center.
 - **Not validated against live Zoho or the live model.** Tests use fakes. Run one real ticket end to end before relying on it.

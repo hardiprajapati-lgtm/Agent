@@ -7,8 +7,16 @@ export interface Ticket {
   status?: string;
 }
 
+export interface Candidate extends Ticket {
+  id: string;
+}
+
 export interface TicketSource {
   getByNumber(ticketNumber: string): Promise<Ticket | null>;
+  /** Keyword search over past tickets. */
+  search(query: string, limit: number): Promise<Candidate[]>;
+  /** Text of the latest comment on a ticket, or '' if none. */
+  lastReply(ticketId: string): Promise<string>;
 }
 
 export interface ZohoConfig {
@@ -68,6 +76,25 @@ export function createZohoTicketSource(cfg: ZohoConfig, fetchFn: typeof fetch = 
   }
 
   return {
+    async search(query, limit) {
+      const r = await get<{ data?: Array<{ id: string; ticketNumber: string; subject?: string; description?: string; status?: string }> }>(
+        `/tickets/search?searchStr=${encodeURIComponent(query)}&limit=${limit}`,
+      );
+      return (r?.data ?? []).map((t) => ({
+        id: t.id,
+        ticketNumber: t.ticketNumber,
+        subject: t.subject ?? '',
+        description: t.description ?? '',
+        status: t.status,
+      }));
+    },
+    async lastReply(ticketId) {
+      const r = await get<{ data?: Array<{ content?: string; commentedTime?: string }> }>(
+        `/tickets/${encodeURIComponent(ticketId)}/comments?limit=50`,
+      );
+      const latest = [...(r?.data ?? [])].sort((a, b) => (b.commentedTime ?? '').localeCompare(a.commentedTime ?? ''))[0];
+      return (latest?.content ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    },
     async getByNumber(ticketNumber) {
       const found = await get<{ data?: Array<{ id: string }> }>(
         `/tickets/search?ticketNumber=${encodeURIComponent(ticketNumber)}&limit=1`,
