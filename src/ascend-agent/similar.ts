@@ -4,7 +4,7 @@ import type { Candidate, TicketSource } from './zoho';
 /** Defaults; change here. Only tickets whose Zoho status category is Closed are returned. */
 export const SIMILAR_LIMIT = 5;
 const SEARCH_POOL = 30;
-const STOP = new Set('the and for with that this from have has not but are was were when after before still into than then them they their there what which would could should about been being does did its our out any all can may use used'.split(' '));
+const STOP = new Set('hello hi dear thanks thank please help looks like dont know how created specifically wanted need issue issues the and for with that this from have has not but are was were when after before still into than then them they their there what which would could should about been being does did its our out any all can may use used'.split(' '));
 
 export interface SimilarTicket {
   number: string;
@@ -35,12 +35,20 @@ export function keywords(text: string): string[] {
   return [...new Set(words.filter((w) => !STOP.has(w) && !/^(name|date|phone|email|ssn)$/.test(w)))];
 }
 
+/** Overlap coefficient: shared words over the shorter text, so a short subject can still match well. Needs 2+ shared words. */
 function overlap(query: Set<string>, text: string): number {
-  if (query.size === 0) return 0;
   const hay = new Set(keywords(text));
+  if (query.size === 0 || hay.size === 0) return 0;
   let hits = 0;
   for (const w of query) if (hay.has(w)) hits++;
-  return Math.round((hits / query.size) * 100);
+  return hits < 2 ? 0 : Math.round((hits / Math.min(query.size, hay.size)) * 100);
+}
+
+/** Agents often close with "done" or "na". Those say nothing, so show no outcome. */
+const EMPTY_OUTCOME = /^(done|na|n\/a|ma|closed|resolved|completed|all done|issue (addressed|resolved)|none)\.?$/i;
+function outcomeOf(resolution = ''): string {
+  const t = resolution.trim();
+  return t.length < 15 || EMPTY_OUTCOME.test(t) ? '' : t;
 }
 
 export async function findSimilar(
@@ -61,13 +69,11 @@ export async function findSimilar(
     .sort((a, b) => b.match - a.match)
     .slice(0, limit);
 
-  return Promise.all(
-    ranked.map(async ({ c, match }) => ({
-      number: c.ticketNumber,
-      subject: redact(c.subject),
-      status: c.status ?? '',
-      match,
-      outcome: redact(c.resolution || (await tickets.lastReply(c.id))).slice(0, 300),
-    })),
-  );
+  return ranked.map(({ c, match }) => ({
+    number: c.ticketNumber,
+    subject: redact(c.subject),
+    status: c.status ?? '',
+    match,
+    outcome: redact(outcomeOf(c.resolution)).slice(0, 300),
+  }));
 }

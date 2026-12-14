@@ -3,12 +3,11 @@ import type { AddressInfo } from 'node:net';
 import { createAgent, type Llm } from '../src/ascend-agent/agent';
 import { redact } from '../src/ascend-agent/redact';
 import { createApp } from '../src/ascend-agent/server';
-import type { TicketSource } from '../src/ascend-agent/zoho';
+import { createZohoTicketSource, type TicketSource } from '../src/ascend-agent/zoho';
 
 const tickets = (t: Awaited<ReturnType<TicketSource['getByNumber']>>): TicketSource => ({
   getByNumber: async () => t,
   search: async () => [],
-  lastReply: async () => '',
 });
 
 describe('redact', () => {
@@ -97,7 +96,6 @@ describe('similar tickets', () => {
   const source: TicketSource = {
     getByNumber: async () => null,
     search: async () => pool,
-    lastReply: async (id) => `Fixed ${id} for patient Jane Doe, call 555-123-4567`,
   };
 
   it('keeps only tickets whose status category is Closed (custom status names allowed), drops the ticket itself, ranks by overlap', async () => {
@@ -171,5 +169,40 @@ describe('module selection', () => {
     } finally {
       server.close();
     }
+  });
+});
+
+describe('real-data findings', () => {
+  const closed = (n: string, subject: string, resolution: string) =>
+    ({ id: n, ticketNumber: n, subject, description: '', statusType: 'Closed', status: 'Closed', resolution });
+  const src = (pool: ReturnType<typeof closed>[]): TicketSource => ({ getByNumber: async () => null, search: async () => pool });
+
+  it('shows no outcome when the resolution is filler like "na" or "done"', async () => {
+    const { findSimilar } = await import('../src/ascend-agent/similar');
+    const out = await findSimilar(src([closed('1', 'Ascend EHR connection disconnected', 'na'), closed('2', 'Ascend EHR connection lost', 'Reconnected the Ascend login on the VM')]), { ticketNumber: '9', description: 'Ascend EHR connection disconnected' });
+    expect(out.find((t) => t.number === '1')!.outcome).toBe('');
+    expect(out.find((t) => t.number === '2')!.outcome).toContain('Reconnected');
+  });
+
+  it('ignores filler words and needs two shared keywords', async () => {
+    const { findSimilar, keywords } = await import('../src/ascend-agent/similar');
+    expect(keywords('Hello, I dont know how to reconnect it')).toEqual(['reconnect']);
+    const out = await findSimilar(src([closed('1', 'Clifton terminal', 'x'.repeat(20))]), { ticketNumber: '9', description: 'terminal reconnect' });
+    expect(out).toEqual([]);
+  });
+
+  it('reads the first inbound thread when the ticket description is empty', async () => {
+    const calls: string[] = [];
+    const fetchFn = (async (url: string) => {
+      calls.push(url);
+      const body = url.includes('oauth') ? { access_token: 't', expires_in: 3600 }
+        : url.includes('/threads') ? { data: [{ direction: 'out', summary: 'agent reply' }, { direction: 'in', summary: '<p>EHR disconnected &amp; I cannot reconnect</p>' }] }
+        : url.includes('/tickets/search') ? { data: [{ id: '55' }] }
+        : { ticketNumber: '7', subject: 'S', description: null, status: 'Open' };
+      return { ok: true, status: 200, json: async () => body } as Response;
+    }) as unknown as typeof fetch;
+    const t = await createZohoTicketSource({ orgId: '1', clientId: 'a', clientSecret: 'b', refreshToken: 'c' }, fetchFn).getByNumber('7');
+    expect(t!.description).toBe('EHR disconnected & I cannot reconnect');
+    expect(calls.some((u) => u.includes('/tickets/55/threads'))).toBe(true);
   });
 });

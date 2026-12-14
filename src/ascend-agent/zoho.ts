@@ -19,8 +19,6 @@ export interface TicketSource {
   getByNumber(ticketNumber: string): Promise<Ticket | null>;
   /** Keyword search over past tickets. */
   search(query: string, limit: number): Promise<Candidate[]>;
-  /** Text of the latest comment on a ticket, or '' if none. */
-  lastReply(ticketId: string): Promise<string>;
 }
 
 export interface ZohoConfig {
@@ -109,13 +107,6 @@ export function createZohoTicketSource(cfg: ZohoConfig, fetchFn: typeof fetch = 
         resolution: plain(t.resolution ?? ''),
       }));
     },
-    async lastReply(ticketId) {
-      const r = await get<{ data?: Array<{ content?: string; commentedTime?: string }> }>(
-        `/tickets/${encodeURIComponent(ticketId)}/comments?limit=1&sortBy=-commentedTime`,
-      );
-      const latest = [...(r?.data ?? [])].sort((a, b) => (b.commentedTime ?? '').localeCompare(a.commentedTime ?? ''))[0];
-      return plain(latest?.content ?? '');
-    },
     async getByNumber(ticketNumber) {
       const found = await get<{ data?: Array<{ id: string }> }>(
         `/tickets/search?ticketNumber=${encodeURIComponent(ticketNumber)}&limit=1`,
@@ -126,12 +117,15 @@ export function createZohoTicketSource(cfg: ZohoConfig, fetchFn: typeof fetch = 
         `/tickets/${id}`,
       );
       if (!t) return null;
-      return {
-        ticketNumber: t.ticketNumber,
-        subject: t.subject ?? '',
-        description: t.description ?? '',
-        status: t.status,
-      };
+      // Email and chat tickets have an empty description: the customer's words are in the first inbound thread.
+      let description = plain(t.description ?? '');
+      if (!description) {
+        const threads = await get<{ data?: Array<{ direction?: string; summary?: string }> }>(
+          `/tickets/${id}/threads?limit=5&sortBy=sendDateTime`,
+        );
+        description = plain(threads?.data?.find((x) => x.direction === 'in')?.summary ?? '');
+      }
+      return { ticketNumber: t.ticketNumber, subject: t.subject ?? '', description, status: t.status };
     },
   };
 }
