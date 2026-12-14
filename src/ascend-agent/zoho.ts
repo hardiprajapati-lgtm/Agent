@@ -1,0 +1,89 @@
+/** Read-only Zoho Desk client. Only GET requests; never writes to tickets. */
+
+export interface Ticket {
+  ticketNumber: string;
+  subject: string;
+  description: string;
+  status?: string;
+}
+
+export interface TicketSource {
+  getByNumber(ticketNumber: string): Promise<Ticket | null>;
+}
+
+export interface ZohoConfig {
+  orgId: string;
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  /** e.g. https://desk.zoho.com (region specific) */
+  deskBase?: string;
+  /** e.g. https://accounts.zoho.com */
+  accountsBase?: string;
+}
+
+export function zohoFromEnv(env = process.env): ZohoConfig {
+  const need = (k: string) => {
+    const v = env[k];
+    if (!v) throw new Error(`Missing env var ${k}`);
+    return v;
+  };
+  return {
+    orgId: need('ZOHO_DESK_ORG_ID'),
+    clientId: need('ZOHO_CLIENT_ID'),
+    clientSecret: need('ZOHO_CLIENT_SECRET'),
+    refreshToken: need('ZOHO_REFRESH_TOKEN'),
+    deskBase: env.ZOHO_DESK_BASE,
+    accountsBase: env.ZOHO_ACCOUNTS_BASE,
+  };
+}
+
+export function createZohoTicketSource(cfg: ZohoConfig, fetchFn: typeof fetch = fetch): TicketSource {
+  const desk = cfg.deskBase ?? 'https://desk.zoho.com';
+  const accounts = cfg.accountsBase ?? 'https://accounts.zoho.com';
+  let token: { value: string; expires: number } | undefined;
+
+  async function accessToken(): Promise<string> {
+    if (token && token.expires > Date.now() + 60_000) return token.value;
+    const body = new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: cfg.refreshToken,
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+    });
+    const res = await fetchFn(`${accounts}/oauth/v2/token`, { method: 'POST', body });
+    const json = (await res.json()) as { access_token?: string; expires_in?: number };
+    if (!res.ok || !json.access_token) throw new Error(`Zoho token refresh failed (${res.status})`);
+    token = { value: json.access_token, expires: Date.now() + (json.expires_in ?? 3600) * 1000 };
+    return token.value;
+  }
+
+  async function get<T>(path: string): Promise<T | null> {
+    const res = await fetchFn(`${desk}/api/v1${path}`, {
+      headers: { Authorization: `Zoho-oauthtoken ${await accessToken()}`, orgId: cfg.orgId },
+    });
+    if (res.status === 204 || res.status === 404) return null;
+    if (!res.ok) throw new Error(`Zoho Desk ${path} failed (${res.status})`);
+    return (await res.json()) as T;
+  }
+
+  return {
+    async getByNumber(ticketNumber) {
+      const found = await get<{ data?: Array<{ id: string }> }>(
+        `/tickets/search?ticketNumber=${encodeURIComponent(ticketNumber)}&limit=1`,
+      );
+      const id = found?.data?.[0]?.id;
+      if (!id) return null;
+      const t = await get<{ ticketNumber: string; subject?: string; description?: string; status?: string }>(
+        `/tickets/${id}`,
+      );
+      if (!t) return null;
+      return {
+        ticketNumber: t.ticketNumber,
+        subject: t.subject ?? '',
+        description: t.description ?? '',
+        status: t.status,
+      };
+    },
+  };
+}

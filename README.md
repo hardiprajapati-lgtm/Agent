@@ -51,3 +51,60 @@ npm install
 npm test        # 60 tests, including a row-by-row check against the quick reference table
 npm run typecheck
 ```
+
+---
+
+# Ascend Issue Agent
+
+Cloud agent for Dentrix Ascend sync issues. The user enters a **ticket number** and an **issue description**. The agent reads the ticket from Zoho Desk (read-only), redacts patient data, and asks Claude to classify the issue against the *Ascend Technical Documentation* (§12 buckets, §12.1 troubleshooting flow, §13 contacts). The knowledge lives in `src/ascend-agent/knowledge.ts`.
+
+| File | Responsibility |
+|---|---|
+| `knowledge.ts` | Buckets, troubleshooting flow, contacts, reference facts from the doc |
+| `redact.ts` | Strips emails, phones, SSNs, dates and labelled names before text reaches the model |
+| `zoho.ts` | Read-only Zoho Desk client (GET only; OAuth refresh token) |
+| `agent.ts` | Prompt, forced tool-call for structured output, validation of the model's answer |
+| `server.ts` | `POST /api/diagnose`, `GET /health`; API-key check, 20 KB body cap, ticket-number validation |
+
+## API
+
+`POST /api/diagnose` with header `x-api-key`:
+
+```json
+{ "ticketNumber": "12345", "description": "Appointments made in Ascend show up in Adit hours late" }
+```
+
+Returns:
+
+```json
+{
+  "ticketNumber": "12345", "ticketFound": true,
+  "bucket": "extension | backup_delay | security_changes | pa_delay | auth_environment | notes_prerequisites | unknown",
+  "confidence": "high | medium | low",
+  "summary": "…", "likelyCause": "…",
+  "checks": ["ordered steps from §12.1, specific to this case"],
+  "docSections": ["§5.1"],
+  "owner": { "team": "Dev | QA | Support", "contacts": ["…"] },
+  "docGap": false
+}
+```
+
+Errors: `400` bad input, `401` bad key, `413` too large, `500` `diagnosis_failed` (no internals leaked).
+
+## Environment variables
+
+`AGENT_API_KEY`, `ANTHROPIC_API_KEY`, `ZOHO_DESK_ORG_ID`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN`. Optional: `ZOHO_DESK_BASE`, `ZOHO_ACCOUNTS_BASE` (non-US regions), `ALLOWED_ORIGIN` (the Angular app's origin, for CORS), `AGENT_MODEL`, `PORT`.
+
+Run locally with `npm start`. On Railway, set the variables above and use `npm start` as the start command (Node 22.6+ is needed for `--experimental-strip-types`).
+
+## Angular UI (new frontend architecture)
+
+No UI is built in this repo, as the frontend-migration rule requires it to live in the new Angular frontend. Contract for that team: a standalone component with a ticket-number input and a description textarea, and a service that calls `POST /api/diagnose`. Do **not** put `AGENT_API_KEY` in the browser. Call the agent through the frontend's backend or gateway, which adds the key.
+
+## Known limits
+
+- **Redaction is pattern-based.** It cannot catch every free-text name. Confirm that Adit's Anthropic agreement allows the residual risk, especially since the doc (§16 finding 1) already flags PHI in screenshots.
+- **Only as good as the doc.** The doc has open gaps (§16: PA real-time contradiction, undocumented Adit → EHR behavior after the new extension release). The agent sets `docGap: true` when a ticket touches one.
+- **Ticket attachments and screenshots are not read.**
+- **Zoho region.** Defaults to the US data center.
+- **Not validated against live Zoho or the live model.** Tests use fakes. Run one real ticket end to end before relying on it.
