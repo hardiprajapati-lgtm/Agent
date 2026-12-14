@@ -24,7 +24,9 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.css"]
+            "styles": [
+              "src/styles.css"
+            ]
           },
           "configurations": {
             "production": {
@@ -46,6 +48,11 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "artifact": {
+              "browser": "src/main.artifact.ts",
+              "outputHashing": "none",
+              "baseHref": "./"
             }
           },
           "defaultConfiguration": "production"
