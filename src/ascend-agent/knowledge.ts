@@ -56,3 +56,21 @@ PATIENT DATA (§8)
 - Recall reminders read the Recare Master (Settings -> Patient Care -> Recare).
 KNOWN DOC GAPS / CONFLICTS (§16): PA real-time vs backup-only is contradictory; Adit->EHR behavior after the new extension release (§14, "Partial Permissions") is undocumented; extension PA frequency conflicts (daily vs 4h); initial sync is undocumented; Tech Bundle, OS, AIFD undefined. If the ticket touches one of these, say the documentation does not settle it.
 `.trim();
+
+/** Adit modules named in the doc's sync tables (§8, §9, §10, §11). Not a full list of the Adit app. */
+export const MODULES = {
+  scheduler: 'Scheduler / Appointments (OS, AIFD)',
+  blockouts: 'Blockouts',
+  patient_info: 'Patient information (demographics, related patients, medical alerts)',
+  patient_notes: 'Patient notes',
+  patient_forms: 'Patient forms',
+  recall_reminders: 'Recall reminders',
+  recall_report: 'Recall report',
+  adit_pay: 'Adit Pay',
+  practice_analytics: 'Practice Analytics',
+  master_data: 'Master data (provider, operatory, appointment type, insurance)',
+  other: 'Other / not sure',
+} as const;
+
+export type AditModule = keyof typeof MODULES;
+export const MODULE_IDS = Object.keys(MODULES) as AditModule[];

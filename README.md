@@ -71,14 +71,17 @@ Cloud agent for Dentrix Ascend sync issues. The user enters a **ticket number** 
 `POST /api/diagnose` with header `x-api-key`:
 
 ```json
-{ "ticketNumber": "12345", "description": "Appointments made in Ascend show up in Adit hours late" }
+{ "ticketNumber": "12345", "description": "Appointments made in Ascend show up in Adit hours late", "module": "scheduler" }
 ```
+
+`module` is optional. Leave it out and the agent picks it from the issue; send it (from the UI dropdown) and the agent treats it as correct. An unknown value returns `400 invalid_module`. The module list comes from the modules named in the doc's sync tables, not from the full Adit app, so extend `MODULES` in `knowledge.ts` to match the real app.
 
 Returns:
 
 ```json
 {
   "ticketNumber": "12345", "ticketFound": true,
+  "module": "scheduler | blockouts | patient_info | patient_notes | patient_forms | recall_reminders | recall_report | adit_pay | practice_analytics | master_data | other",
   "bucket": "extension | backup_delay | security_changes | pa_delay | auth_environment | notes_prerequisites | unknown",
   "confidence": "high | medium | low",
   "summary": "…", "likelyCause": "…",

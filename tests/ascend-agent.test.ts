@@ -136,3 +136,40 @@ describe('similar tickets', () => {
     }
   });
 });
+
+describe('module selection', () => {
+  const llm = (module: unknown): Llm => async () => ({ bucket: 'extension', confidence: 'high', module });
+
+  it('returns the module the model picked', async () => {
+    const d = await createAgent({ tickets: tickets(null), llm: llm('patient_notes') }).diagnose({ ticketNumber: '1', description: 'notes missing' });
+    expect(d.module).toBe('patient_notes');
+  });
+
+  it('falls back to "other" for an unknown module from the model', async () => {
+    const d = await createAgent({ tickets: tickets(null), llm: llm('made_up') }).diagnose({ ticketNumber: '1', description: 'x' });
+    expect(d.module).toBe('other');
+  });
+
+  it('keeps a user-chosen module and tells the model about it', async () => {
+    let seen = '';
+    const agent = createAgent({ tickets: tickets(null), llm: async (_s, u) => ((seen = u), llm('scheduler')(_s, u)) });
+    const d = await agent.diagnose({ ticketNumber: '1', description: 'x', module: 'adit_pay' });
+    expect(d.module).toBe('adit_pay');
+    expect(seen).toContain('adit_pay');
+  });
+
+  it('rejects an invalid module over HTTP', async () => {
+    const agent = createAgent({ tickets: tickets(null), llm: llm('other') });
+    const server = createApp({ agent, apiKey: 'k' }).listen(0);
+    const { port } = server.address() as AddressInfo;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/diagnose`, {
+        method: 'POST', headers: { 'x-api-key': 'k' },
+        body: JSON.stringify({ ticketNumber: '1', description: 'x', module: 'nope' }),
+      });
+      expect(res.status).toBe(400);
+    } finally {
+      server.close();
+    }
+  });
+});

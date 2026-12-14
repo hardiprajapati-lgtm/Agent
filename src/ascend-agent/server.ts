@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { anthropicLlm, createAgent } from './agent';
+import { MODULE_IDS, type AditModule } from './knowledge';
 import { createZohoTicketSource, zohoFromEnv } from './zoho';
 
 type Agent = ReturnType<typeof createAgent>;
@@ -51,13 +52,15 @@ export function createApp(opts: { agent: Agent; apiKey: string; allowedOrigin?: 
     if (!safeEqual(String(req.headers['x-api-key'] ?? ''), opts.apiKey)) return send(401, { error: 'unauthorized' });
 
     try {
-      const body = JSON.parse(await readBody(req)) as { ticketNumber?: unknown; description?: unknown };
+      const body = JSON.parse(await readBody(req)) as { ticketNumber?: unknown; description?: unknown; module?: unknown };
       const ticketNumber = typeof body.ticketNumber === 'string' ? body.ticketNumber.trim().replace(/^#/, '') : '';
       const description = typeof body.description === 'string' ? body.description.trim() : '';
+      const module = body.module === undefined ? undefined : MODULE_IDS.find((m) => m === body.module);
+      if (body.module !== undefined && !module) return send(400, { error: 'invalid_module' });
       if (!TICKET_RE.test(ticketNumber)) return send(400, { error: 'invalid_ticket_number' });
       if (!description || description.length > 5000) return send(400, { error: 'invalid_description' });
       if (route === 'similar') return send(200, { similar: await opts.agent.similar({ ticketNumber, description }) });
-      return send(200, await opts.agent.diagnose({ ticketNumber, description }));
+      return send(200, await opts.agent.diagnose({ ticketNumber, description, module: module as AditModule | undefined }));
     } catch (e) {
       if (e instanceof SyntaxError) return send(400, { error: 'invalid_json' });
       if (e instanceof Error && e.message === 'too_large') return send(413, { error: 'too_large' });
