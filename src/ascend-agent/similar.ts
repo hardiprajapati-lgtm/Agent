@@ -1,10 +1,9 @@
 import { redact } from './redact';
-import type { TicketSource } from './zoho';
+import type { Candidate, TicketSource } from './zoho';
 
-/** Defaults; change here. Open tickets are excluded because they have no outcome yet. */
+/** Defaults; change here. Only tickets whose Zoho status category is Closed are returned. */
 export const SIMILAR_LIMIT = 5;
 const SEARCH_POOL = 30;
-const DONE = new Set(['closed', 'resolved']);
 const STOP = new Set('the and for with that this from have has not but are was were when after before still into than then them they their there what which would could should about been being does did its our out any all can may use used'.split(' '));
 
 export interface SimilarTicket {
@@ -14,6 +13,21 @@ export interface SimilarTicket {
   /** Keyword overlap with the new issue, 0-100. Not a probability. */
   match: number;
   outcome: string;
+}
+
+/** Zoho portals use custom status names, so go by the status category. */
+function isClosed(c: Candidate): boolean {
+  return (c.statusType ?? c.status ?? '').toLowerCase() === 'closed';
+}
+
+/** Zoho's `_all` search takes at most 100 characters. */
+function searchQuery(words: string[]): string {
+  let q = '';
+  for (const w of words.slice(0, 8)) {
+    if ((q + ' ' + w).trim().length > 100) break;
+    q = (q + ' ' + w).trim();
+  }
+  return q;
 }
 
 export function keywords(text: string): string[] {
@@ -38,11 +52,11 @@ export async function findSimilar(
   const words = keywords(`${own?.subject ?? ''} ${own?.description ?? ''} ${input.description}`);
   if (words.length === 0) return [];
   const query = new Set(words);
-  const pool = await tickets.search(words.slice(0, 8).join(' '), SEARCH_POOL);
+  const pool = await tickets.search(searchQuery(words), SEARCH_POOL);
 
   const ranked = pool
-    .filter((c) => c.ticketNumber !== input.ticketNumber && DONE.has((c.status ?? '').toLowerCase()))
-    .map((c) => ({ c, match: overlap(query, `${c.subject} ${c.description}`) }))
+    .filter((c) => c.ticketNumber !== input.ticketNumber && isClosed(c))
+    .map((c) => ({ c, match: overlap(query, `${c.subject} ${c.description} ${c.resolution ?? ''}`) }))
     .filter((x) => x.match > 0)
     .sort((a, b) => b.match - a.match)
     .slice(0, limit);
@@ -53,7 +67,7 @@ export async function findSimilar(
       subject: redact(c.subject),
       status: c.status ?? '',
       match,
-      outcome: redact(await tickets.lastReply(c.id)).slice(0, 300),
+      outcome: redact(c.resolution || (await tickets.lastReply(c.id))).slice(0, 300),
     })),
   );
 }

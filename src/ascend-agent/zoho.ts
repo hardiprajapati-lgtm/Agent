@@ -9,6 +9,10 @@ export interface Ticket {
 
 export interface Candidate extends Ticket {
   id: string;
+  /** Zoho's status category: "Open", "On Hold" or "Closed". Custom status names vary by portal. */
+  statusType?: string;
+  /** Zoho's native Resolution field. */
+  resolution?: string;
 }
 
 export interface TicketSource {
@@ -28,6 +32,19 @@ export interface ZohoConfig {
   deskBase?: string;
   /** e.g. https://accounts.zoho.com */
   accountsBase?: string;
+}
+
+/** Zoho returns HTML in text fields. */
+function plain(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#?\w+;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function zohoFromEnv(env = process.env): ZohoConfig {
@@ -77,23 +94,27 @@ export function createZohoTicketSource(cfg: ZohoConfig, fetchFn: typeof fetch = 
 
   return {
     async search(query, limit) {
-      const r = await get<{ data?: Array<{ id: string; ticketNumber: string; subject?: string; description?: string; status?: string }> }>(
-        `/tickets/search?searchStr=${encodeURIComponent(query)}&limit=${limit}`,
-      );
+      // `_all` is Zoho's keyword search (3-100 chars). `fields` keeps responses small.
+      const fields = 'ticketNumber,subject,description,status,statusType,resolution';
+      const r = await get<{
+        data?: Array<{ id: string; ticketNumber: string; subject?: string; description?: string; status?: string; statusType?: string; resolution?: string | null }>;
+      }>(`/tickets/search?_all=${encodeURIComponent(query.slice(0, 100))}&limit=${Math.min(limit, 100)}&sortBy=-modifiedTime&fields=${fields}`);
       return (r?.data ?? []).map((t) => ({
         id: t.id,
         ticketNumber: t.ticketNumber,
         subject: t.subject ?? '',
-        description: t.description ?? '',
+        description: plain(t.description ?? ''),
         status: t.status,
+        statusType: t.statusType,
+        resolution: plain(t.resolution ?? ''),
       }));
     },
     async lastReply(ticketId) {
       const r = await get<{ data?: Array<{ content?: string; commentedTime?: string }> }>(
-        `/tickets/${encodeURIComponent(ticketId)}/comments?limit=50`,
+        `/tickets/${encodeURIComponent(ticketId)}/comments?limit=1&sortBy=-commentedTime`,
       );
       const latest = [...(r?.data ?? [])].sort((a, b) => (b.commentedTime ?? '').localeCompare(a.commentedTime ?? ''))[0];
-      return (latest?.content ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      return plain(latest?.content ?? '');
     },
     async getByNumber(ticketNumber) {
       const found = await get<{ data?: Array<{ id: string }> }>(

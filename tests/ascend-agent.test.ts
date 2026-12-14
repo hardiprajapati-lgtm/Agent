@@ -88,11 +88,11 @@ describe('server', () => {
 
 describe('similar tickets', () => {
   const pool = [
-    { id: 'a', ticketNumber: '100', subject: 'Extension missing on new workstation', description: 'appointments not syncing workstation', status: 'Closed' },
-    { id: 'b', ticketNumber: '101', subject: 'Analytics production lag', description: 'day sheet mismatch', status: 'Resolved' },
-    { id: 'c', ticketNumber: '102', subject: 'Workstation extension logged out', description: 'appointments late', status: 'Open' },
-    { id: 'd', ticketNumber: '103', subject: 'Appointments not syncing from workstation', description: 'extension disconnected', status: 'Closed' },
-    { id: 'self', ticketNumber: '999', subject: 'Appointments not syncing workstation extension', description: '', status: 'Closed' },
+    { id: 'a', ticketNumber: '100', subject: 'Extension missing on new workstation', description: 'appointments not syncing workstation', statusType: 'Closed', status: 'Missing Information', resolution: 'Reinstalled extension for patient Jane Doe, call 555-123-4567' },
+    { id: 'b', ticketNumber: '101', subject: 'Analytics production lag', description: 'day sheet mismatch', statusType: 'Closed', status: 'Closed' },
+    { id: 'c', ticketNumber: '102', subject: 'Workstation extension logged out', description: 'appointments late', statusType: 'On Hold', status: 'Pending Customer' },
+    { id: 'd', ticketNumber: '103', subject: 'Appointments not syncing from workstation', description: 'extension disconnected', statusType: 'Closed', status: 'Closed' },
+    { id: 'self', ticketNumber: '999', subject: 'Appointments not syncing workstation extension', description: '', statusType: 'Closed', status: 'Closed' },
   ];
   const source: TicketSource = {
     getByNumber: async () => null,
@@ -100,7 +100,7 @@ describe('similar tickets', () => {
     lastReply: async (id) => `Fixed ${id} for patient Jane Doe, call 555-123-4567`,
   };
 
-  it('keeps only closed/resolved tickets, drops the ticket itself, ranks by overlap', async () => {
+  it('keeps only tickets whose status category is Closed (custom status names allowed), drops the ticket itself, ranks by overlap', async () => {
     const { findSimilar } = await import('../src/ascend-agent/similar');
     const out = await findSimilar(source, { ticketNumber: '999', description: 'appointments not syncing from workstation, extension disconnected' });
     expect(out.map((t) => t.number)).toEqual(['103', '100']);
