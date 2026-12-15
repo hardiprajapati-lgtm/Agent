@@ -1,21 +1,15 @@
-import { Component, inject, input, output, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Patient } from '../core/athena.models';
-import { AthenaService } from '../core/athena.service';
-import { dobValidator, firstError } from '../core/patient.validators';
+import { Patient } from '../core/nexhealth.models';
+import { NexHealthService } from '../core/nexhealth.service';
 
 @Component({
   selector: 'app-patient-search',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [FormsModule, RouterLink],
   template: `
-    <form class="card row" [formGroup]="form" (ngSubmit)="search()">
-      <label>First name<input formControlName="firstname" /></label>
-      <label>Last name<input formControlName="lastname" /></label>
-      <label>DOB (MM/DD/YYYY)
-        <input formControlName="dob" [class.invalid]="err('dob')" />
-        <span class="err">{{ err('dob') }}</span>
-      </label>
+    <form class="card row" (ngSubmit)="search()">
+      <label>Patient name<input name="name" [(ngModel)]="name" placeholder="Leave empty to list newest first" style="min-width:280px" /></label>
       <button [disabled]="loading()">Search</button>
     </form>
     @if (error()) { <p class="msg-bad">{{ error() }}</p> }
@@ -23,12 +17,12 @@ import { dobValidator, firstError } from '../core/patient.validators';
       <div class="card">
         <h3>{{ r.length }} patient(s)</h3>
         <table>
-          <tr><th>ID</th><th>Name</th><th>DOB</th><th>Sex</th><th>Location</th><th></th></tr>
-          @for (p of r; track p.patientid) {
+          <tr><th>ID</th><th>Name</th><th>DOB</th><th>Phone</th><th>EHR</th><th></th></tr>
+          @for (p of r; track p.id) {
             <tr>
-              <td>{{ p.patientid }}</td><td>{{ p.lastname }}, {{ p.firstname }}</td><td>{{ p.dob }}</td>
-              <td>{{ p.sex }}</td><td>{{ p.city }} {{ p.state }}</td>
-              <td>@if (pick()) { <button type="button" (click)="picked.emit(p.patientid)">Select</button> } @else { <a class="btn" [routerLink]="['/patients', p.patientid]">Open chart</a> }</td>
+              <td>{{ p.id }}</td><td>{{ p.last_name }}, {{ p.first_name }}</td><td>{{ p.bio.date_of_birth }}</td><td>{{ p.bio.phone_number }}</td>
+              <td>@if (p.foreign_id) { <span class="tag">synced</span> } @else { <span class="muted">not synced</span> }</td>
+              <td><a class="btn" [routerLink]="['/patients', p.id]">Open chart</a></td>
             </tr>
           } @empty { <tr><td colspan="6" class="muted">No matches</td></tr> }
         </table>
@@ -37,21 +31,17 @@ import { dobValidator, firstError } from '../core/patient.validators';
   `,
 })
 export class PatientSearch {
-  /** When true, each row shows Select (emits the patient id) instead of linking to the chart. */
-  pick = input(false);
-  picked = output<string>();
-  private api = inject(AthenaService);
-  form = inject(FormBuilder).nonNullable.group({ firstname: [''], lastname: [''], dob: ['', dobValidator] });
+  private api = inject(NexHealthService);
+  name = '';
   results = signal<Patient[] | null>(null);
   loading = signal(false);
   error = signal('');
-  err = (n: 'dob') => firstError(this.form.controls[n]);
+
+  constructor() { this.search(); }
 
   async search() {
-    this.form.markAllAsTouched();
-    if (this.form.invalid) return;
     this.loading.set(true); this.error.set('');
-    try { this.results.set(await this.api.searchPatients(this.form.getRawValue())); }
+    try { this.results.set(await this.api.searchPatients(this.name)); }
     catch (e: any) { this.error.set(e?.message ?? 'Search failed'); }
     finally { this.loading.set(false); }
   }
